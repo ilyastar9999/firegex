@@ -484,7 +484,15 @@ def write_compose(skip_password = True):
                             # today, and a default is not a promise.
                             "NET_RAW",
                             "SYS_NICE"
-                        ]
+                        ],
+                        # Docker's default soft limit on open descriptors is 1024, and a
+                        # proxy under load burns one per accepted connection — EMFILE
+                        # was observed live in exactly that shape. Explicit, because
+                        # `run.py` rewrites this file on every start: an operator's
+                        # hand-edited ulimit would not survive the next one.
+                        "ulimits": {
+                            "nofile": {"soft": 65535, "hard": 65535}
+                        }
                     }
                 },
                 "volumes": {
@@ -516,7 +524,12 @@ def write_compose(skip_password = True):
                         ],
                         "cap_add": [
                             "NET_ADMIN"
-                        ]
+                        ],
+                        # See the Linux branch: the descriptor limit must not be
+                        # Docker's 1024 default under a loaded proxy.
+                        "ulimits": {
+                            "nofile": {"soft": 65535, "hard": 65535}
+                        }
                     }
                 },
                 "volumes": {

@@ -1,5 +1,17 @@
 #!/bin/sh
 
+# Docker's default soft limit on open descriptors is 1024; the proxy burns one per
+# accepted connection and dies by EMFILE under load. Raised here, before privileges
+# drop, while the hard limit is still the container's: raising soft up to hard needs
+# no capability, and every process the entrypoint spawns inherits it.
+hard_nofile=$(ulimit -Hn 2>/dev/null) || true
+if [ -n "$hard_nofile" ] && [ "$hard_nofile" != "unlimited" ]; then
+    ulimit -Sn "$hard_nofile" 2>/dev/null || \
+        echo "[!] could not raise the open-descriptor soft limit to $hard_nofile"
+elif [ "$hard_nofile" = "unlimited" ]; then
+    ulimit -n unlimited 2>/dev/null || true
+fi
+
 chown nobody -R /execute/
 
 # Whether this is the first boot of this container, told to the backend. A container's

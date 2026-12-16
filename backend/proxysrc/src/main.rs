@@ -130,6 +130,23 @@ fn worker_threads() -> usize {
 }
 
 fn main() {
+    // Docker's default soft limit on open descriptors is 1024, and a proxy under load
+    // burns one per accepted connection — EMFILE on `accept` was observed live. Raising
+    // the soft limit to the hard limit costs nothing and needs no privilege (it is the
+    // one direction `setrlimit` allows unprivileged), so it is done before the runtime
+    // exists. If even the hard limit is low, report it rather than fail: the engine is
+    // fail-open, and refusing to start would take the firewall down with the limit.
+    unsafe {
+        let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) == 0 && lim.rlim_cur < lim.rlim_max {
+            lim.rlim_cur = lim.rlim_max;
+            if libc::setrlimit(libc::RLIMIT_NOFILE, &lim) != 0 {
+                eprintln!("[warn] [main] could not raise the open-descriptor soft limit: {}",
+                          std::io::Error::last_os_error());
+            }
+        }
+    }
+
     // Built by hand rather than through `#[tokio::main]`, which offers no way to say how
     // many workers it should have.
     let runtime = match tokio::runtime::Builder::new_multi_thread()
